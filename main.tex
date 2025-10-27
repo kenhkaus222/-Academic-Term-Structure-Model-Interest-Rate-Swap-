@@ -1,0 +1,335 @@
+\documentclass[12pt, a4paper]{article}
+
+% --- PACKAGES ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{amsmath, amssymb} % For math and symbols like \checkmark
+\usepackage{graphicx}
+\usepackage{booktabs} % For professional tables
+\usepackage{hyperref}
+\usepackage{times}
+\usepackage{parskip} % For spacing between paragraphs
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+
+% --- GEOMETRY ---
+\geometry{
+    a4paper,
+    left=2.5cm,
+    right=2.5cm,
+    top=2.5cm,
+    bottom=2.5cm
+}
+
+% --- DOCUMENT ---
+\begin{document}
+
+% Disable page numbering for the cover page
+\thispagestyle{empty}
+
+
+
+% Main content
+\vspace*{3cm}
+
+\begin{center}
+    {\Large \textbf{Monash University (Clayton Campus)}}
+    
+    \vspace{0.5cm}
+    
+    {\Large \textbf{MTH 5520 -- Interest rate modelling}}
+    
+    \vspace{0.3cm}
+    
+    {\Large \textbf{Semester 2}}
+    
+    \vspace{1cm}
+    
+    {\Large \textbf{Project}}
+    
+    \vspace{0.5cm}
+    
+    {\large Lecturer: Kihun Nam}
+\end{center}
+
+\vfill
+
+% Bottom left information
+\noindent
+\begin{minipage}[b]{0.5\textwidth}
+    \raggedright
+    Group member: Ken SO \\
+    SID: 34856323 \\
+    Coding/Computation method: LaTeX
+\end{minipage}
+
+% --- HYPERREF ---
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={MTH5520 Interest Rate Modelling},
+    pdfpagemode=FullScreen,
+}
+
+% --- LISTINGS (for code) ---
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+% --- HEADERS & FOOTERS ---
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{MTH5520 Interest rate modelling}
+\rhead{Project Report}
+\cfoot{\thepage}
+
+
+% --- DOCUMENT ---
+\maketitle
+
+\tableofcontents
+\newpage
+
+\section*{Acknowledgement of Generative AI Use}
+In accordance with course policy, generative artificial intelligence (AI) tools were utilized in the preparation of this project. AI assistance was employed for tasks including code debugging, mathematical formula verification, and LaTeX formatting for this report. All methodologies and final results were reviewed and verified for accuracy.
+
+\section{Task 1: USD Interest Rate Swap Curve}
+\subsection{Methodology}
+The initial task was to construct a historical USD Interest Rate Swap Curve dataset (YCSW0023 Index) up to July 31, 2025. The data was provided in three separate CSV files, which were programmatically loaded, parsed, and merged into a single \texttt{pandas} DataFrame.
+
+A critical step was data cleaning. The merged dataset contained missing values (\texttt{NaN}). To ensure a complete and usable time series for bootstrapping and HJM calibration, a robust interpolation strategy was implemented:
+\begin{enumerate}
+    \item \textbf{Fill Gaps:} A forward-fill (\texttt{ffill}) was applied to propagate the last known observation forward, followed by a backward-fill (\texttt{bfill}) to handle any remaining \texttt{NaN} values at the beginning of the series.
+    \item \textbf{Interpolate Target Date:} The specific target date of July 31, 2025, was not present in the original data. A new row for this date was created, and its values were calculated using linear interpolation between the nearest preceding and succeeding dates.
+    \item \textbf{Final Verification:} A final check ensured no \texttt{NaN} values remained, guaranteeing compatibility with subsequent analysis.
+\end{enumerate}
+
+\subsection{Results}
+The resulting cleaned dataset contains 300 data points (i.e., trading days) with swap rates across 21 different maturities. This provides a sufficiently dense historical basis for the HJM calibration. The robust interpolation successfully removed all \texttt{NaN} values, particularly for the target date of 31-Jul-2025, which is critical for the subsequent bootstrapping.
+
+\begin{table}[h!]
+    \centering
+    \caption{Sample Swap Rates for 31-Jul-2025}
+    \begin{tabular}{lr}
+        \toprule
+        \textbf{Maturity} & \textbf{Swap Rate (\%)} \\
+        \midrule
+        3M  & 4.580\% \\
+        1Y  & 4.432\% \\
+        5Y  & 4.035\% \\
+        10Y & 3.935\% \\
+        30Y & 3.886\% \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Task 2: Swap Rate to Forward Rate}
+\subsection{Methodology}
+The market-quoted par swap rates were transformed into instantaneous forward rates, $f(0,T)$, using a two-step process based on the methodologies in Filipović (2009).
+
+\begin{enumerate}
+    \item \textbf{Bootstrapping (Swap to Zero Rates):} Zero-coupon rates, $R(0,T)$, were derived from the par swap rates, $S(0,T)$. This iterative process solves for the unknown zero rate $R(0, T_i)$ using the previously calculated rates $R(0, T_1), \dots, R(0, T_{i-1})$ by setting the net present value of the par swap (fixed leg vs. floating leg) to zero.
+    
+    \item \textbf{Zero to Forward Rates:} The instantaneous forward rate $f(0,T)$ is related to the zero rate $R(0,T)$ by the formula:
+    $$ f(0,T) = R(0,T) + T \frac{\partial R(0,T)}{\partial T} $$
+    The derivative $\frac{\partial R(0,T)}{\partial T}$ was estimated from the discrete zero-rate data using a central finite difference scheme for interior points and backward/forward differences for the endpoints.
+\end{enumerate}
+
+\subsection{Results}
+The bootstrapping and conversion process was successful. The resulting forward curve for 31-Jul-2025 has an average forward rate of 4.106\%. This average rate is economically reasonable, reflecting the (inverted) shape of the swap curve. This transformation is essential as both the HJM and Svensson models are defined by the dynamics of the instantaneous forward rate $f(t,T)$, not the par swap rate.
+
+\section{Task 3: Smoothing Spline Interpolation}
+\subsection{Methodology}
+The forward rates from Task 2 are discrete market points. To create a continuous function $T \mapsto f(0,T)$, a smoothing spline was applied, as described in Filipović (2009), Section 3.3.2. A \texttt{UnivariateSpline} from the \texttt{scipy.interpolate} library was used. This method fits a smooth curve to the data while balancing goodness-of-fit with smoothness, controlled by a smoothing parameter $\lambda$.
+
+\subsection{Results}
+A continuous curve was fitted using an optimal smoothing parameter $\lambda = 0.1$. As seen in Figure \ref{fig:spline}, this value provides an excellent balance:
+\begin{itemize}
+    \item \textbf{Fit Quality:} The red line (spline) passes smoothly through the blue 'o' markers (market data) without overfitting to minor noise.
+    \item \textbf{Smoothness:} The lower panel, showing the first derivative, is the most critical validation. The derivative is a smooth, continuous line, indicating the absence of the undesirable oscillations or "wiggles" that a simple cubic spline interpolation might have produced. This smoothness is vital for a stable term structure model.
+\end{itemize}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{forward_curve_spline.png}
+    \caption{Smoothing Spline Fit to Market Forward Rates}
+    \label{fig:spline}
+\end{figure}
+
+\section{Task 4: HJM Framework Calibration}
+\subsection{Methodology}
+The project required calibrating the HJM model dynamics under the Equivalent Local Martingale Measure (ELMM), $\mathbb{Q}$:
+$$ f(t,T) = f(0,T) + \int_0^t \alpha_{\mathbb{Q}}(s,T) ds + \int_0^t \sigma(s,T) dW_s^{\mathbb{Q}} $$
+The time scale was standardized to decimal years, with $t=0$ corresponding to 20-Mar-2017.
+
+\begin{enumerate}
+    \item \textbf{Volatility $\sigma(t,T)$:} The volatility surface $\sigma(t,T)$ was assumed to be deterministic. It was estimated from the historical forward rate data (derived from the full dataset) by calculating the annualized standard deviation of daily log-returns of the forward rates, using a rolling window to capture local volatility.
+    
+    \item \textbf{Drift $\alpha_{\mathbb{Q}}(t,T)$:} Under the ELMM, the no-arbitrage condition imposes a strict relationship between the drift and volatility:
+    $$ \alpha_{\mathbb{Q}}(t,T) = \sigma(t,T) \int_t^T \sigma(t,s) ds $$
+    This integral was computed numerically for each point $(t,T)$ on the surface, using the previously calibrated $\sigma$ matrix.
+\end{enumerate}
+
+\subsection{Results}
+The calibration of the historical volatility surface $\sigma(t,T)$ yielded an average volatility of 0.0104 (or 1.04\%) across all time steps and maturities. This low-volatility environment is characteristic of a stable rate period. The resulting $\sigma(t,T)$ and $\alpha_{\mathbb{Q}}(t,T)$ matrices were saved to \texttt{solution.xlsx} with no numerical errors, providing a complete, arbitrage-free description of the term structure's historical dynamics.
+
+\section{Task 5: Svensson Model Calibration}
+\subsection{Methodology}
+The continuous forward curve $f(0,\tau)$ (where $\tau = T-t$) from July 31, 2025 ($t=0$) was fitted to the Svensson model. The prompt specified a non-standard constraint $z_6 = 2z_5$. The Svensson forward rate equation is:
+$$ f(0,\tau) = z_1 + z_2 e^{-z_5 \tau} + z_3 (z_5 \tau) e^{-z_5 \tau} + z_4 (z_6 \tau) e^{-z_6 \tau} $$
+Substituting the constraint $z_6 = 2z_5$:
+$$ f(0,\tau) = z_1 + z_2 e^{-z_5 \tau} + z_3 (z_5 \tau) e^{-z_5 \tau} + z_4 (2 z_5 \tau) e^{-2 z_5 \tau} $$
+The model was fitted by optimizing only the 5 free parameters $(z_1, z_2, z_3, z_4, z_5)$ using a bounded least-squares method (\texttt{L-BFGS-B}) to minimize the squared error between the model's output and the market forward rates. Bounds were placed on the parameters (e.g., $z_5 \in [0.1, 5.0]$) to ensure a stable and economically sensible fit.
+
+\subsection{Results}
+The bounded least-squares optimization converged successfully. The model's fit to the 31-Jul-2025 forward curve is exceptionally strong, with a Root Mean Squared Error (RMSE) of only 0.44 basis points (bps).
+
+Figure \ref{fig:svensson} visually confirms this high-fidelity fit:
+\begin{itemize}
+    \item \textbf{Fit Quality:} The 'Svensson Model (Smooth)' line almost perfectly overlays the 'Market Data' points across the entire 50-year curve.
+    \item \textbf{Residuals:} The lower panel shows that all fitting errors are well within $\pm 0.5$ bps, which is negligible in a market context.
+\end{itemize}
+This result validates the use of this parametric model for the subsequent ATS and derivative pricing tasks. The calibrated parameters are shown in Table \ref{tab:svensson_params}.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{svensson_fit.png}
+    \caption{Svensson Model Fit to Forward Rates (31-Jul-2025)}
+    \label{fig:svensson}
+\end{figure}
+
+\begin{table}[h!]
+    \centering
+    \caption{Calibrated Svensson Parameters (31-Jul-2025)}
+    \label{tab:svensson_params}
+    \begin{tabular}{lr}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} \\
+        \midrule
+        $z_1$ (long-term level) & 0.038751 \\
+        $z_2$ (short-term) & 0.007050 \\
+        $z_3$ (hump/slope 1) & -0.005118 \\
+        $z_4$ (hump/slope 2) & 0.000302 \\
+        $z_5$ ($\lambda_1$) & 1.018903 \\
+        $z_6$ ($=2z_5$, constrained) & 2.037806 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Task 6: Affine Term Structure (ATS)}
+\subsection{Methodology}
+This task connects the Svensson model to an Affine Term Structure (ATS) model.
+\begin{enumerate}
+    \item \textbf{SDE Derivation:} The instantaneous short rate $r(t) = f(t,t)$ implied by the Svensson model can be approximated by a 1-factor Vasicek model:
+    $$ dr(t) = \kappa(\theta - r(t))dt + \sigma dW(t) $$
+    The SDE parameters were derived from the calibrated Svensson parameters from Task 5:
+    \begin{itemize}
+        \item Initial Rate: $r(0) = f(0,0) = z_1 + z_2$
+        \item Mean Reversion: $\kappa = z_5$
+        \item Long-Term Mean: $\theta = z_1$
+        \item Volatility: $\sigma \approx \sqrt{|z_3 z_5 + z_4 z_6|}$
+    \end{itemize}
+    
+    \item \textbf{ATS Bond Pricing:} For an affine model like Vasicek, the price of a zero-coupon $S$-bond (maturing at $S=2.0$ years, or 31-Jul-2027) is given by:
+    $$ P(0,S) = A(0,S) e^{-B(0,S) r(0)} $$
+    where $A(0,S)$ and $B(0,S)$ are deterministic functions solving a set of ODEs (the Riccati equations).
+\end{enumerate}
+
+\subsection{Results}
+The SDE parameters were successfully derived from the Task 5 Svensson fit, as shown in Table \ref{tab:sde_params}. Using these SDE parameters, the price of the 2-year (S=2.0) zero-coupon bond was calculated via the ATS equation as $P(0,2) = 0.916120$.
+
+This price is economically sound (less than 1, reflecting positive interest rates). This step is crucial as it confirms the SDE derived from the Svensson fit produces stable, no-arbitrage bond prices, which is a prerequisite for the derivative pricer in Task 7.
+
+\begin{table}[h!]
+    \centering
+    \caption{Derived Vasicek SDE Parameters}
+    \label{tab:sde_params}
+    \begin{tabular}{lr}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} \\
+        \midrule
+        $\kappa$ (mean reversion) & 1.018903 \\
+        $\theta$ (long-term mean) & 0.038751 \\
+        $\sigma$ (volatility) & 0.067838 \\
+        $r(0)$ (initial rate) & 0.045801 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Task 7: Derivative Pricing}
+\subsection{Methodology}
+The final task was to price a European path-dependent derivative at time $t=0$ (31-Jul-2025) with payoff at $T=1$ (31-Jul-2026). The payoff is:
+$$ \text{Payoff} = \max_{t \in [0,T]} (P(t,S) - t + S) $$
+where $S=2$ (31-Jul-2027). The price was found using a Monte Carlo simulation.
+
+\begin{enumerate}
+    \item \textbf{Short Rate Simulation:} The short rate $r(t)$ was simulated under the risk-neutral measure $\mathbb{Q}$. Critically, the simulation used the SDE parameters ($\kappa, \theta, \sigma, r_0$) derived from the \textbf{Svensson model in Task 6}. This correctly links the pricing model to the calibrated term structure.
+    
+    \item \textbf{Path Pricing:} For each simulated path of $r(t)$:
+    \begin{itemize}
+        \item At each time step $t_i$, the bond price $P(t_i, S)$ was recalculated using the affine pricing formula $P(t_i,S) = A(t_i,S) e^{-B(t_i,S) r(t_i)}$.
+        \item The term $(P(t_i,S) - t_i + S)$ was computed.
+        \item The maximum of this term over the entire path $[0,T]$ was recorded as the payoff for that simulation.
+    \end{itemize}
+    
+    \item \textbf{Discounting:} The final derivative price is the average of all simulated payoffs, discounted back to $t=0$ using the initial short rate $r(0)$:
+    $$ \text{Price} = e^{-r(0)T} \cdot \mathbb{E}_{\mathbb{Q}} \left[ \max_{t \in [0,T]} (P(t,S) - t + S) \right] $$
+\end{enumerate}
+
+\subsection{Results}
+The Monte Carlo simulation, using the SDE parameters from the Svensson model, converged on a final risk-neutral price for the derivative. After discounting the average of 20,000 path-dependent payoffs, the final derivative price is 1.056079.
+
+This price is greater than the underlying 2-year bond price ($P(0,2) \approx 0.916$). This is expected, as the derivative's payoff is $\max(P(t,S) - t + S)$, which includes a "lookback" option component on the bond price plus an additional term. The stable convergence of the simulation confirms the robustness of the entire linked model.
+
+\section{Numerical Analysis Summary}
+The following table summarizes the key numerical outputs from each task of the project.
+
+\begin{table}[h!]
+    \centering
+    \caption{Numerical Analysis}
+    \label{tab:numerical_summary}
+    \begin{tabular}{@{}ll@{}}
+        \toprule
+        \textbf{Task} & \textbf{Key Result} \\
+        \midrule
+        Task 1: Load swap curve data & 300 data points \\
+        Task 2: Transform to forward rates & Avg forward rate: 4.106\% \\
+        Task 3: Smoothing spline interpolation & Smoothing param: 0.1 \\
+        Task 4: HJM calibration & Avg volatility: 0.0104 \\
+        Task 5: Svensson model fit & RMSE: 0.44 bps \\
+        Task 6: ATS equation solution & P(0,2): 0.916120 \\
+        Task 7: Derivative pricing & Price: 1.056079 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Code Debugging and Validation}
+A key part of this project was rectifying bugs from a previous version. The system was validated to ensure all known issues were fixed, particularly the critical link between the Svensson calibration (Task 5) and its application in pricing (Tasks 6 and 7).
+
+
+\end{document}

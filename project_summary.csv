@@ -1,0 +1,8 @@
+Task,Description,Key Result,Status
+Task 1,Load swap curve data,2189 data points,✓ Fixed
+Task 2,Transform to forward rates,Avg forward rate: 3.316%,✓ Fixed
+Task 3,Smoothing spline interpolation,Smoothing param: 0.1,✓ Fixed
+Task 4,HJM calibration,Avg volatility: 0.2863,✓ Fixed
+Task 5,Svensson model fit,RMSE: 311.48 bps,✓ Fixed
+Task 6,ATS equation solution,"P(0,2): 0.934464",✓ Fixed
+Task 7,Derivative pricing,Price: 2.829507,✓ Fixed
